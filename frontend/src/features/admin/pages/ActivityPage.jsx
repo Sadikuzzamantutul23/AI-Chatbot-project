@@ -1,0 +1,7 @@
+import { formatDate, panel } from "../adminStyles";
+import { Empty } from "../adminComponents";
+import { Pager, TableFrame } from "../adminComponents";
+
+export default function ActivitySection({ data, offset, onPage }) {
+  return <section className={`${panel} p-0`}><div className="p-4"><h2 className="m-0 text-sm font-semibold text-ink">Administrator activity</h2><p className="mb-0 mt-1 text-[11px] text-ink-muted">Recorded account and conversation changes.</p></div><TableFrame><table className="w-full min-w-[700px] border-collapse text-left text-xs"><thead><tr className="bg-surface-soft text-[10px] font-semibold text-ink-muted">{["When", "Administrator", "Action", "Target", "Details"].map((label) => <th className="px-3 py-2.5" key={label}>{label}</th>)}</tr></thead><tbody>{data.items.map((entry) => <tr className="border-t border-border" key={entry.id}><td className="px-3 py-2.5 text-ink-muted">{formatDate(entry.created_at)}</td><td className="px-3 py-2.5 text-ink-secondary">{entry.admin_email}</td><td className="px-3 py-2.5 capitalize text-ink-secondary">{entry.action.replaceAll("_", " ")}</td><td className="px-3 py-2.5 text-ink-secondary">{entry.target_type}{entry.target_id ? ` #${entry.target_id}` : ""}</td><td className="max-w-60 break-words px-3 py-2.5 text-ink-muted">{entry.details || "—"}</td></tr>)}</tbody></table>{data.items.length === 0 && <Empty>No administrator actions recorded yet.</Empty>}</TableFrame><Pager total={data.total} offset={offset} count={data.items.length} onPage={onPage} /></section>;
+}

@@ -24,3 +24,9 @@ class MessageResponse(BaseModel):
 class MessagePairResponse(BaseModel):
     user_message: MessageResponse
     assistant_message: MessageResponse
+
+class MessageUpdate(BaseModel):
+    content: str = Field(
+        min_length=1,
+        max_length=10000,
+    )
