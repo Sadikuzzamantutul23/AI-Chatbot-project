@@ -11,7 +11,6 @@ import {
 
 import { api, setAuthToken ,getApiError,} from "./lib/api";
 import useMessageActions from "./features/chat/hooks/useMessageActions";
-import apiError from "./utils/apiError";
 import useConversationActions from "./features/chat/hooks/useConversationActions";
 import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";

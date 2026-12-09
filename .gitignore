@@ -1,18 +1,34 @@
+
 # Environment variables
 .env
 .env.*
 !.env.example
 
 # Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 venv/
 .venv/
-__pycache__/
-*.pyc
 
-# Node.js
+# Node
 node_modules/
 .npm-cache/
-
-# Build files
 dist/
-build/
+
+# Build and cache
+.cache/
+.temp/
+coverage/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
