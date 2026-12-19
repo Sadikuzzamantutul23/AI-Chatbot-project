@@ -1,3 +1,4 @@
+
 import { api } from "../../../lib/api";
 import apiError from "../../../utils/apiError";
 
@@ -10,154 +11,172 @@ export default function useRetryMessage({
   activeChatIdRef,
   abortControllerRef,
   loadConversations,
-  refreshMessages
+  refreshMessages,
 }) {
   const retryMessage = async (messageId) => {
-      if (!activeChatId || sending) return;
+    if (!activeChatId || sending) return;
 
-      const chatId = activeChatId;
-      const assistantId = `retrying-${Date.now()}`;
+    const chatId = activeChatId;
+    const assistantId = `retrying-${Date.now()}`;
 
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
-      setError("");
-      setSending(true);
+    setError("");
+    setSending(true);
 
-      // Add a temporary assistant message
-      setMessages((items) =>
-        activeChatIdRef.current === chatId
-          ? [
-              ...items,
-              {
-                id: assistantId,
-                role: "assistant",
-                content: "",
-              },
-            ]
-          : items
+    // Add a temporary assistant message for streaming.
+    setMessages((items) =>
+      activeChatIdRef.current === chatId
+        ? [
+            ...items,
+            {
+              id: assistantId,
+              role: "assistant",
+              content: "",
+            },
+          ]
+        : items
+    );
+
+    try {
+      const authToken = localStorage.getItem("chat_token");
+
+      const response = await fetch(
+        `${api.defaults.baseURL}/api/conversations/${chatId}/messages/${messageId}/retry`,
+        {
+          method: "POST",
+          headers: {
+            ...(authToken
+              ? { Authorization: `Bearer ${authToken}` }
+              : {}),
+          },
+          signal: controller.signal,
+        }
       );
 
-      try {
-        const authToken = localStorage.getItem("chat_token");
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
 
-        const response = await fetch(
-          `${api.defaults.baseURL}/api/conversations/${chatId}/messages/${messageId}/retry`,
-          {
-            method: "POST",
-            headers: {
-              ...(authToken
-                ? { Authorization: `Bearer ${authToken}` }
-                : {}),
-            },
-            signal: controller.signal,
-          }
+        throw new Error(
+          result.detail || `Retry failed: ${response.status}`
         );
+      }
 
-        if (!response.ok) {
-          const result = await response.json().catch(() => ({}));
+      if (!response.body) {
+        throw new Error("Streaming is not supported by this response.");
+      }
 
-          throw new Error(
-            result.detail || `Retry failed: ${response.status}`
-          );
-        }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
 
-        if (!response.body) {
-          throw new Error("Streaming is not supported by this response.");
-        }
+      let buffer = "";
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
+      while (true) {
+        const { value, done } = await reader.read();
 
-        let buffer = "";
+        if (done) break;
 
-        while (true) {
-          const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: true });
 
-          if (done) break;
+        const events = buffer.split("\n\n");
+        buffer = events.pop() || "";
 
-          buffer += decoder.decode(value, { stream: true });
+        for (const event of events) {
+          const line = event
+            .split("\n")
+            .find((item) => item.startsWith("data: "));
 
-          const events = buffer.split("\n\n");
-          buffer = events.pop() || "";
+          if (!line) continue;
 
-          for (const event of events) {
-            const line = event
-              .split("\n")
-              .find((item) => item.startsWith("data: "));
+          const payload = JSON.parse(line.slice(6));
 
-            if (!line) continue;
+          if (payload.type === "user_message") {
+            setMessages((items) =>
+              activeChatIdRef.current === chatId
+                ? items.map((item) =>
+                    item.id === messageId
+                      ? payload.message
+                      : item
+                  )
+                : items
+            );
+          }
 
-            const payload = JSON.parse(line.slice(6));
+          if (payload.type === "chunk") {
+            setMessages((items) =>
+              activeChatIdRef.current === chatId
+                ? items.map((item) =>
+                    item.id === assistantId
+                      ? {
+                          ...item,
+                          content: item.content + payload.text,
+                        }
+                      : item
+                  )
+                : items
+            );
+          }
 
-            if (payload.type === "user_message") {
-              setMessages((items) =>
-                activeChatIdRef.current === chatId
-                  ? items.map((item) =>
-                      item.id === messageId
-                        ? payload.message
-                        : item
-                    )
-                  : items
+          if (payload.type === "done") {
+            const updatedAssistant = payload.assistant_message;
+
+            setMessages((items) => {
+              if (activeChatIdRef.current !== chatId) {
+                return items;
+              }
+
+              // Remove temporary message and update existing assistant.
+              const withoutTemporary = items.filter(
+                (item) => item.id !== assistantId
               );
-            }
 
-            if (payload.type === "chunk") {
-              setMessages((items) =>
-                activeChatIdRef.current === chatId
-                  ? items.map((item) =>
-                      item.id === assistantId
-                        ? {
-                            ...item,
-                            content: item.content + payload.text,
-                          }
-                        : item
-                    )
-                  : items
+              const existingIndex = withoutTemporary.findIndex(
+                (item) => item.id === updatedAssistant.id
               );
-            }
 
-            if (payload.type === "done") {
-              setMessages((items) =>
-                activeChatIdRef.current === chatId
-                  ? items.map((item) =>
-                      item.id === assistantId
-                        ? payload.assistant_message
-                        : item
-                    )
-                  : items
-              );
-            }
+              if (existingIndex !== -1) {
+                return withoutTemporary.map((item) =>
+                  item.id === updatedAssistant.id
+                    ? updatedAssistant
+                    : item
+                );
+              }
 
-            if (payload.type === "error") {
-              throw new Error(payload.detail || "Retry failed.");
-            }
+              // No previous assistant response: add the new one.
+              return [...withoutTemporary, updatedAssistant];
+            });
+          }
+
+          if (payload.type === "error") {
+            throw new Error(payload.detail || "Retry failed.");
           }
         }
-
-        await loadConversations();
-
-      } catch (e) {
-        if (e.name === "AbortError") {
-          await refreshMessages(chatId);
-        } else {
-          setError(e.message || apiError(e));
-
-          setMessages((items) =>
-            activeChatIdRef.current === chatId
-              ? items.filter((item) => item.id !== assistantId)
-              : items
-          );
-        }
-
-      } finally {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-        }
-
-        setSending(false);
       }
-    };
+
+      await loadConversations();
+
+    } catch (e) {
+      if (e.name === "AbortError") {
+        await refreshMessages(chatId);
+      } else {
+        setError(e.message || apiError(e));
+
+        setMessages((items) =>
+          activeChatIdRef.current === chatId
+            ? items.filter((item) => item.id !== assistantId)
+            : items
+        );
+      }
+
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+
+      setSending(false);
+    }
+  };
 
   return retryMessage;
 }

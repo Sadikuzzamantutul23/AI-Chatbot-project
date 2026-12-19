@@ -22,9 +22,18 @@ class Message(Base):
 
     content = Column(Text, nullable=False)
 
+    provider_name = Column(String(40), nullable=True)
+    model_name = Column(String(120), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     conversation = relationship(
         "Conversation",
         back_populates="messages"
+    )
+
+    attachments = relationship(
+        "UploadedFile",
+        secondary="message_attachments",
+        back_populates="messages",
     )

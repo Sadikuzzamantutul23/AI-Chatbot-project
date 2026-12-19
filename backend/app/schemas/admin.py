@@ -106,6 +106,7 @@ class AdminAIRequestRow(BaseModel):
     user_name: str | None
     user_email: EmailStr | None
     conversation_id: int | None
+    provider_name: str | None = None
     model_name: str
     status: Literal["success", "failed"]
     prompt_tokens: int | None

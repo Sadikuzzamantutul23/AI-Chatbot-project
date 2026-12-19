@@ -9,6 +9,8 @@ from app.models.message import Message
 from app.models.conversation import Conversation
 from app.schemas.message import MessageUpdate
 from .messages_common import generate_stream_events, get_user_conversation
+from app.services.file_service import prepare_ai_history
+from app.services.provider_catalog import resolve_candidates
 
 from fastapi import APIRouter
 
@@ -135,6 +137,13 @@ def edit_message_stream(
 
     conversation.updated_at = func.now()
 
+    candidates = resolve_candidates(
+        message.provider_name or "auto",
+        message.model_name,
+        edited_content,
+        message.attachments,
+    )
+
     db.commit()
     db.refresh(message)
 
@@ -144,6 +153,17 @@ def edit_message_stream(
         "role": message.role,
         "content": message.content,
         "created_at": message.created_at.isoformat(),
+        "attachments": [
+            {
+                "id": item.id,
+                "filename": item.filename,
+                "content_type": item.content_type,
+                "size_bytes": item.size_bytes,
+            }
+            for item in message.attachments
+        ],
+        "provider_name": message.provider_name,
+        "model_name": message.model_name,
     }
 
     # 5. Build history up to edited message.
@@ -157,13 +177,7 @@ def edit_message_stream(
         .all()
     )
 
-    messages = [
-        {
-            "role": item.role,
-            "content": item.content,
-        }
-        for item in history
-    ]
+    messages = prepare_ai_history(db, current_user, history)
 
     # 6. Start asynchronous streaming.
     return StreamingResponse(
@@ -172,6 +186,7 @@ def edit_message_stream(
             current_user.id,
             conversation.id,
             user_message_data,
+            candidates,
         ),
         media_type="text/event-stream",
         headers={

@@ -32,3 +32,22 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Local files and generated outputs
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+node_modules/
+dist/
+build/
+*.log
+
+backend/openapi-check.json
+
+backend/test_storage.py

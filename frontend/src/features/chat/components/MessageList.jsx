@@ -1,9 +1,10 @@
-import { Check, Copy, RotateCcw, Sparkles, Pencil, X, Trash2 } from "lucide-react";
+import { Check, Copy, Paperclip, RotateCcw, Sparkles, Pencil, X, Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import CodeBlock from "./CodeBlock";
 import iconProps from "./messageIcons";
+import GeneratedMediaPreview from "./GeneratedMediaPreview";
 
 export default function MessageList({ messages, sending, onRegenerate, onRetry, copiedId, copy, editingId, editText, setEditText, saveEdit, cancelEdit, startEditing, handleDelete }) {
   const icon = "size-[18px] shrink-0 stroke-[1.75]";
@@ -93,6 +94,21 @@ export default function MessageList({ messages, sending, onRegenerate, onRetry, 
                   )}
                 </div>
               )}
+
+              {message.role === "user" && message.attachments?.length > 0 && editingId !== message.id && (
+                <ul className="mt-2 flex max-w-full flex-wrap justify-end gap-1.5 p-0" aria-label="Attached files">
+                  {message.attachments.map((file) => (
+                    <li key={file.id} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-surface px-2 py-1 text-[10px] text-ink-secondary">
+                      <Paperclip size={13} strokeWidth={1.75} aria-hidden="true" />
+                      <span className="max-w-48 truncate" title={file.filename}>{file.filename}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {message.role === "assistant" && message.attachments?.filter((file) => file.is_generated).map((file) => (
+                <GeneratedMediaPreview file={file} key={file.id} />
+              ))}
 
               {message.role === "assistant" && (
                 <div className="mt-2 flex gap-4">

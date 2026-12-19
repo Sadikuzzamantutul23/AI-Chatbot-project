@@ -13,9 +13,11 @@ export default function useSendMessage({
   setActiveChatId,
   setConversations,
   loadConversations,
-  refreshMessages
+  refreshMessages,
+  clearAttachments,
+  aiSelection = "auto",
 }) {
-  const handleSend = async (text) => {
+  const handleSend = async (text, attachments = []) => {
     const prompt = text.trim();
 
     if (!prompt || sending) return;
@@ -58,6 +60,7 @@ export default function useSendMessage({
                 id: optimisticId,
                 role: "user",
                 content: prompt,
+                attachments,
               },
               {
                 id: assistantId,
@@ -84,13 +87,23 @@ export default function useSendMessage({
           },
           body: JSON.stringify({
             content: prompt,
+            attachment_ids: attachments.map((file) => file.id),
+            provider: aiSelection === "auto" ? "auto" : aiSelection.split("::")[0],
+            model: aiSelection === "auto" ? null : aiSelection.split("::").slice(1).join("::"),
           }),
           signal: controller.signal,
         }
       );
 
       if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
+        let detail = `Request failed: ${response.status}`;
+        try {
+          const payload = await response.json();
+          detail = payload.detail || detail;
+        } catch {
+          // Keep the status-based message if the response isn't JSON.
+        }
+        throw new Error(detail);
       }
 
       if (!response.body) {
@@ -173,6 +186,7 @@ export default function useSendMessage({
 
       // 6. Refresh conversations after success
       await loadConversations();
+      clearAttachments?.();
 
     } catch (e) {
       if (e.name === "AbortError") {

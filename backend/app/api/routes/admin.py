@@ -356,6 +356,7 @@ def list_ai_requests(
         "user_name": name,
         "user_email": email,
         "conversation_id": request.conversation_id,
+        "provider_name": request.provider_name,
         "model_name": request.model_name,
         "status": request.status,
         "prompt_tokens": request.prompt_tokens,

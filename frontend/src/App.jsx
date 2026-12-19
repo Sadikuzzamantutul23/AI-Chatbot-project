@@ -18,6 +18,9 @@ import WelcomeScreen from "./components/WelcomeScreen";
 import ChatInput from "./components/ChatInput";
 import AuthScreen from "./components/AuthScreen";
 import AdminDashboard from "./features/admin/AdminDashboard";
+import { toast } from "sonner";
+import apiError from "./utils/apiError";
+import { uploadFile } from "./features/chat/services/files";
 
 const ChatMessages = lazy(() => import("./components/ChatMessages"));
 
@@ -38,6 +41,9 @@ function App() {
 
   const [activeChatId, setActiveChatId] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [pendingAttachments, setPendingAttachments] = useState([]);
+  const [aiCatalog, setAiCatalog] = useState(null);
+  const [aiSelection, setAiSelection] = useState(() => localStorage.getItem("clarity_ai_model") || "auto");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -61,6 +67,23 @@ function App() {
     () => conversations.find((chat) => chat.id === activeChatId),
     [conversations, activeChatId]
   );
+  const effectiveAISelection = useMemo(() => {
+    if (aiSelection === "auto" || !aiCatalog) return "auto";
+    const [provider, model] = aiSelection.split("::");
+    const available = aiCatalog.providers?.some((item) => item.id === provider && item.models?.some((entry) => entry.model === model && entry.available));
+    return available ? aiSelection : "auto";
+  }, [aiCatalog, aiSelection]);
+  const selectedModel = useMemo(() => {
+    if (effectiveAISelection === "auto") return null;
+    const [provider, model] = effectiveAISelection.split("::");
+    return aiCatalog.providers?.find((item) => item.id === provider)?.models?.find((item) => item.model === model) || null;
+  }, [aiCatalog, effectiveAISelection]);
+  const maxAttachments = selectedModel?.capabilities?.max_attachments || aiCatalog?.auto?.max_attachments || 10;
+  const changeAISelection = (selection) => {
+    setAiSelection(selection);
+    localStorage.setItem("clarity_ai_model", selection);
+  };
+
   const saveToken = (value) => {
     localStorage.setItem("chat_token", value);
     setAuthToken(value);
@@ -79,6 +102,53 @@ function App() {
     const { data } = await api.get("/api/conversations");
     setConversations(data);
   }, []);
+
+  const handleUploadFiles = async (selectedFiles) => {
+    const room = Math.max(0, maxAttachments - pendingAttachments.length);
+    const files = selectedFiles.slice(0, room);
+    if (files.length < selectedFiles.length) {
+      toast.error(`This model accepts up to ${maxAttachments} attachments per message.`);
+    }
+    if (!files.length) return;
+
+    let uploadedCount = 0;
+    for (const file of files) {
+      try {
+        const uploaded = await uploadFile(file);
+        setPendingAttachments((current) => {
+          const knownIds = new Set(current.map((item) => item.id));
+          if (current.length >= maxAttachments || knownIds.has(uploaded.id)) return current;
+          return [...current, uploaded];
+        });
+        uploadedCount += 1;
+      } catch (error) {
+        toast.error(apiError(error));
+        break;
+      }
+    }
+    if (uploadedCount) {
+      toast.success(`${uploadedCount} file${uploadedCount === 1 ? "" : "s"} uploaded`);
+    }
+  };
+
+  const attachExistingFile = (file) => {
+    setPendingAttachments((current) => {
+      if (current.some((item) => item.id === file.id)) return current;
+      if (current.length >= maxAttachments) {
+        toast.error(`This model accepts up to ${maxAttachments} attachments per message.`);
+        return current;
+      }
+      return [...current, file];
+    });
+  };
+
+  const handleFileDeleted = (fileId) => {
+    setPendingAttachments((current) => current.filter((file) => file.id !== fileId));
+    setMessages((current) => current.map((message) => ({
+      ...message,
+      attachments: message.attachments?.filter((file) => file.id !== fileId) ?? [],
+    })));
+  };
 
   const {
     stopGeneration,
@@ -99,6 +169,8 @@ function App() {
     setActiveChatId,
     setConversations,
     loadConversations,
+    clearAttachments: () => setPendingAttachments([]),
+    aiSelection: effectiveAISelection,
   });
 
   const {
@@ -142,6 +214,12 @@ function App() {
     if (!token) return;
 
     let mounted = true;
+
+    api.get("/api/ai/models").then(({ data }) => {
+      if (mounted) setAiCatalog(data);
+    }).catch(() => {
+      if (mounted) setAiCatalog({ providers: [], auto: { max_attachments: 10 } });
+    });
 
     Promise.all([
       api.get("/api/auth/me"),
@@ -238,11 +316,11 @@ function App() {
   return (
     <div className="flex h-dvh min-h-0 w-full overflow-hidden bg-page text-ink">
       <Sidebar
-        onNewChat={handleNewChat}
+        onNewChat={() => { handleNewChat(); setPendingAttachments([]); }}
         conversations={conversations}
         conversationsLoading={conversationsLoading}
         activeChatId={activeChatId}
-        onSelectChat={selectChat}
+        onSelectChat={(id) => { setPendingAttachments([]); selectChat(id); }}
         user={user}
         isAdmin={user.is_admin}
         onOpenAdmin={() => {
@@ -256,12 +334,15 @@ function App() {
           )
         }
         theme={theme}
-        onLogout={logout}
+        onLogout={() => { logout(); setPendingAttachments([]); }}
         onRename={renameChat}
         onDelete={deleteChat}
         onPin={togglePinChat}
         mobileOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
+        onUploadFiles={handleUploadFiles}
+        onAttachFile={attachExistingFile}
+        onFileDeleted={handleFileDeleted}
 
         // Search props
         onSearch={handleSearch}
@@ -281,6 +362,9 @@ function App() {
 <Navbar
   title={activeChat?.title}
   onMenu={() => setMobileOpen(true)}
+  modelCatalog={aiCatalog}
+  aiSelection={effectiveAISelection}
+  onAISelectionChange={changeAISelection}
 />
 
 {messages.length > 0 && (
@@ -366,6 +450,10 @@ function App() {
               onStop={stopGeneration}
               sending={sending}
               disabled={sending}
+              attachments={pendingAttachments}
+              onUploadFiles={handleUploadFiles}
+              maxAttachments={maxAttachments}
+              onRemoveAttachment={(fileId) => setPendingAttachments((current) => current.filter((file) => file.id !== fileId))}
             />
           </>
         )}

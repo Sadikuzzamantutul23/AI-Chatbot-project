@@ -1,10 +1,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AccountMenu from "../features/chat/components/AccountMenu";
+import AttachmentMenu from "../features/chat/components/AttachmentMenu";
 import ConversationList from "../features/chat/components/ConversationList";
+import FileManager from "../features/chat/components/FileManager";
 import groupConversations from "../features/chat/utils/groupConversations";
 import {
-  Plus,
   Search,
   X,
 } from "lucide-react";
@@ -38,6 +39,9 @@ export default function Sidebar({
   onSearch,
   searchResults = [],
   searchLoading = false,
+  onUploadFiles,
+  onAttachFile,
+  onFileDeleted,
 }) {
   const [menuId, setMenuId] = useState(null);
   const [renamingId, setRenamingId] = useState(null);
@@ -46,6 +50,7 @@ export default function Sidebar({
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
+  const [fileManagerOpen, setFileManagerOpen] = useState(false);
 
   // Debounced search
   useEffect(() => {
@@ -75,8 +80,6 @@ export default function Sidebar({
     setRenamingId(chat.id);
     setRenamingTitle(chat.title);
   };
-
-  const iconClass = "size-[18px] shrink-0 stroke-[1.75]";
 
   return (
     <>
@@ -114,17 +117,11 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* New conversation */}
-        <button
-          className="flex h-[43px] shrink-0 items-center gap-2.5 rounded-xl border border-border bg-surface px-3 text-left text-[13px] font-semibold text-ink-secondary shadow-sm transition-colors hover:border-border-strong hover:bg-surface-hover"
-          onClick={onNewChat}
-        >
-          <Plus {...iconProps} className={`${iconClass} text-accent`} />
-          <span className="flex-1">New conversation</span>
-          <kbd className="text-[11px] font-normal text-ink-subtle">
-            ⌘ K
-          </kbd>
-        </button>
+        <AttachmentMenu
+          onNewChat={onNewChat}
+          onUploadFiles={onUploadFiles}
+          onManageFiles={() => setFileManagerOpen(true)}
+        />
 
         {/* Chat heading */}
         <div className="mb-2.5 mt-6 flex justify-between px-[9px] text-[10px] font-bold tracking-[.1em] text-ink-muted">
@@ -185,11 +182,18 @@ export default function Sidebar({
           user={user}
           isAdmin={isAdmin}
           onOpenAdmin={onOpenAdmin}
+          onManageFiles={() => setFileManagerOpen(true)}
           onThemeToggle={onThemeToggle}
           theme={theme}
           onLogout={onLogout}
         />
       </aside>
+      <FileManager
+        open={fileManagerOpen}
+        onClose={() => setFileManagerOpen(false)}
+        onAttach={onAttachFile}
+        onFileDeleted={onFileDeleted}
+      />
     </>
   );
 }

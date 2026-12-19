@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, Moon, Settings, Shield, Sun, X } from "lucide-react";
+import { ChevronDown, Files, LogOut, Moon, Settings, Shield, Sun, X } from "lucide-react";
 
 const iconProps = { size: 18, strokeWidth: 1.75, "aria-hidden": true };
 
-export default function AccountMenu({ user, isAdmin, onOpenAdmin, onThemeToggle, theme, onLogout }) {
+export default function AccountMenu({ user, isAdmin, onOpenAdmin, onManageFiles, onThemeToggle, theme, onLogout }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const userMenuRef = useRef(null);
@@ -49,6 +49,7 @@ export default function AccountMenu({ user, isAdmin, onOpenAdmin, onThemeToggle,
         <>
           <div className="absolute inset-x-0 bottom-[70px] z-30 grid gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-xl" role="menu" aria-label="Account menu">
             <button role="menuitem" onClick={() => setSettingsOpen(true)} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover"><Settings {...iconProps} />Settings</button>
+            <button role="menuitem" onClick={() => { setUserMenuOpen(false); onManageFiles(); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover"><Files {...iconProps} />Your files</button>
             {isAdmin && <button role="menuitem" onClick={() => { setUserMenuOpen(false); onOpenAdmin(); }} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover"><Shield {...iconProps} />Admin console</button>}
             <button role="menuitem" onClick={onThemeToggle} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover">{theme === "dark" ? <Sun {...iconProps} /> : <Moon {...iconProps} />}{theme === "dark" ? "Light theme" : "Dark theme"}</button>
             <button role="menuitem" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-danger hover:bg-danger-soft" onClick={onLogout}><LogOut {...iconProps} />Log out</button>

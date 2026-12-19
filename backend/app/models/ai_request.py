@@ -25,6 +25,7 @@ class AIRequest(Base):
     )
 
     model_name = Column(String(120), nullable=False)
+    provider_name = Column(String(40), nullable=True)
     status = Column(String(20), nullable=False)
 
     prompt_tokens = Column(Integer, nullable=True)
