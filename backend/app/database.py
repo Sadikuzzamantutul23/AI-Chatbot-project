@@ -1,25 +1,32 @@
+
 import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, URL
+from sqlalchemy import create_engine, make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+# Load backend/.env
 env_path = Path(__file__).resolve().parents[1] / ".env"
 load_dotenv(env_path)
 
-database_url = URL.create(
+raw_database_url = os.getenv("DATABASE_URL")
+
+if not raw_database_url:
+    raise RuntimeError("DATABASE_URL is missing")
+
+database_url = make_url(raw_database_url).set(
     drivername="mysql+pymysql",
-    username=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT", "3306")),
-    database=os.getenv("DB_NAME"),
+    query={},
 )
 
 engine = create_engine(
     database_url,
     pool_pre_ping=True,
+    pool_recycle=240,
+    connect_args={
+        "ssl": {},
+    },
 )
 
 SessionLocal = sessionmaker(
